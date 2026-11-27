@@ -95,4 +95,4 @@ node tz6_fw_tool.mjs encrypt modified_decrypted.bin custom_TZ6__140.bin --bump-v
 
 ## License
 
-This repository contains clean-room reverse engineering specifications and open-source tooling. It does not distribute copyrighted binary blobs or proprietary firmware images.
+This repository contains clean-room reverse engineering specifications and open-source tooling. It does not distribute copyrighted binary blobs or proprietary firmware images (or maybe all files are available in the repo hehehehe).
