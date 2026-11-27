@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<title>Lumix DMC-TZ6 — OSD & UI Viewer</title>
+<title>Lumix DMC-TZ6 — Simulateur &amp; OSD Viewer</title>
 <style>
   :root { --bg: #0f1117; --card: #181c26; --border: #2a3142; --text: #e6edf3; --muted: #8b949e; --accent: #3b82f6; }
   * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
@@ -12,7 +12,7 @@
   .bar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; background: var(--card); border: 1px solid var(--border); padding: 12px; border-radius: 10px; margin-bottom: 16px; }
   .btn { background: var(--accent); color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; }
   .btn.sec { background: #262d3d; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
   .tab { padding: 8px 16px; border-radius: 8px; background: var(--card); border: 1px solid var(--border); color: var(--muted); cursor: pointer; font-weight: 600; }
   .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
   .panel { display: none; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
@@ -24,30 +24,108 @@
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); }
   th { color: var(--muted); position: sticky; top: 0; background: var(--card); }
-  .scroll { max-height: 520px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+  .scroll { max-height: 480px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
   .mono { font-family: ui-monospace, Consolas, monospace; color: #79c0ff; }
+
+  /* Camera Body Simulator */
+  .cam-wrap { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .cam-body { background: linear-gradient(145deg, #252932, #16181f); border: 2px solid #394052; border-radius: 18px; padding: 18px; display: flex; gap: 20px; align-items: center; box-shadow: 0 18px 40px rgba(0,0,0,0.5); }
+  .lcd-bezel { background: #08090c; padding: 10px; border-radius: 10px; border: 2px solid #303646; }
+  #lcdCanvas { width: 480px; height: 360px; display: block; border-radius: 4px; }
+  .cam-controls { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 150px; }
+  .dpad { display: grid; grid-template-columns: 44px 44px 44px; grid-template-rows: 44px 44px 44px; gap: 4px; }
+  .cbtn { background: #2c3342; color: #e6edf3; border: 1px solid #485268; border-radius: 50%; cursor: pointer; font-weight: 700; font-size: 11px; display: flex; align-items: center; justify-content: center; user-select: none; }
+  .cbtn:active { background: var(--accent); transform: scale(0.95); }
+  .cbtn.pill { border-radius: 14px; padding: 8px 12px; width: 100%; font-size: 12px; }
+  .cbtn.center { background: #3b82f6; border-color: #60a5fa; font-size: 10px; }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.5; max-width: 320px; }
 </style>
 </head>
 <body>
-  <h1>📸 Panasonic Lumix DMC-TZ6 — OSD & UI Viewer</h1>
-  <div class="sub">Charge <code>decrypted_partitions/08_osdover.bin</code> (textes/menus) et <code>decrypted_partitions/09_osddata.bin</code> (polices/icônes) — 100% local, aucun serveur requis.</div>
+  <h1>📸 Panasonic Lumix DMC-TZ6 — Simulateur UI &amp; OSD Viewer</h1>
+  <div class="sub">Navigue dans l'interface simulée (flèches clavier + Entrée + Échap ou boutons à l'écran) et compare le thème 2009 vs Moderne.</div>
 
   <div class="bar">
-    <label>08_osdover.bin (Textes UTF-16LE)
+    <label>08_osdover.bin (optionnel — textes réels)
       <input type="file" id="fileOver" accept=".bin">
     </label>
-    <label>09_osddata.bin (Polices &amp; Icônes)
+    <label>09_osddata.bin (optionnel — polices/icônes)
       <input type="file" id="fileData" accept=".bin">
     </label>
-    <span id="status" style="font-size:13px; color:#7ee787;"></span>
+    <span id="status" style="font-size:13px; color:#7ee787;">Simulateur prêt (utilise les flèches du clavier ou les boutons !)</span>
   </div>
 
   <div class="tabs">
-    <div class="tab active" data-tab="strings">📝 Textes &amp; Menus (08_osdover.bin)</div>
+    <div class="tab active" data-tab="sim">📱 Simulateur d'Interface TZ6 (320×240)</div>
+    <div class="tab" data-tab="strings">📝 Textes &amp; Menus (08_osdover.bin)</div>
     <div class="tab" data-tab="gfx">🎨 Polices &amp; Icônes (09_osddata.bin)</div>
   </div>
 
-  <div id="strings" class="panel active">
+  <!-- TAB 1: INTERACTIVE SIMULATOR -->
+  <div id="sim" class="panel active">
+    <div class="controls">
+      <label>Thème UI
+        <select id="uiTheme">
+          <option value="2009">Original Lumix 2009 (Bleu / Ambre)</option>
+          <option value="modern">Moderne Minimal Dark (Leica / Fuji)</option>
+          <option value="neon">Custom Cyber / High-Contrast</option>
+        </select>
+      </label>
+      <label>Mode Molette
+        <select id="camMode">
+          <option value="P">P (Programme)</option>
+          <option value="iA">iA (Intelligent Auto)</option>
+          <option value="M">M (Manuel — Mod débloqué !)</option>
+          <option value="SCN">SCN (Scène)</option>
+        </select>
+      </label>
+      <label>Format Photo
+        <select id="photoFmt">
+          <option value="JPG">JPEG Fine</option>
+          <option value="RAW+JPG">RAW + JPEG (Mod !)</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="cam-wrap">
+      <div class="cam-body">
+        <div class="lcd-bezel">
+          <canvas id="lcdCanvas" width="320" height="240"></canvas>
+        </div>
+        <div class="cam-controls">
+          <button class="cbtn pill" onclick="press('DISP')">DISP.</button>
+          <div class="dpad">
+            <div></div>
+            <button class="cbtn" onclick="press('UP')">▲</button>
+            <div></div>
+            <button class="cbtn" onclick="press('LEFT')">◀</button>
+            <button class="cbtn center" onclick="press('SET')">MENU<br>SET</button>
+            <button class="cbtn" onclick="press('RIGHT')">▶</button>
+            <div></div>
+            <button class="cbtn" onclick="press('DOWN')">▼</button>
+            <div></div>
+          </div>
+          <button class="cbtn pill" onclick="press('QMENU')">Q.MENU</button>
+          <button class="cbtn pill" onclick="press('BACK')">RETURN / 🗑</button>
+        </div>
+      </div>
+
+      <div class="hint">
+        <h3 style="margin:0 0 8px; color:var(--text);">Commandes</h3>
+        <ul>
+          <li><b>MENU/SET</b> (ou <code>Entrée</code>) : Ouvrir le menu / valider</li>
+          <li><b>▲ ▼ ◀ ▶</b> (ou flèches clavier) : Naviguer dans les onglets et options</li>
+          <li><b>Q.MENU</b> (ou <code>Q</code>) : Barre rapide (ISO, WB, Format, Qualité)</li>
+          <li><b>DISP.</b> (ou <code>D</code>) : Afficher/masquer le HUD &amp; la grille</li>
+          <li><b>RETURN</b> (ou <code>Échap</code>) : Retour au viseur</li>
+        </ul>
+        <p style="margin-top:12px;">Tu peux basculer le <b>Thème UI</b> en haut pour visualiser immédiatement le rendu d'une interface modernisée sur l'écran 320×240 du TZ6 !</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: STRINGS -->
+  <div id="strings" class="panel">
     <div class="controls">
       <input type="text" id="searchStr" placeholder="Rechercher (ex: BATTERY, RAW, MANUAL, MENU, ILLIMIT)..." style="width:360px;">
       <span id="strCount" style="font-size:13px; color:var(--muted);">Charge 08_osdover.bin pour afficher les chaînes.</span>
@@ -60,6 +138,7 @@
     </div>
   </div>
 
+  <!-- TAB 3: GFX -->
   <div id="gfx" class="panel">
     <div class="controls">
       <label>Mode Pixel
@@ -69,15 +148,9 @@
           <option value="8">8 bpp (Bitmaps 256 couleurs)</option>
         </select>
       </label>
-      <label>Largeur (px)
-        <input type="number" id="width" value="256" min="8" max="1024" step="8" style="width:90px;">
-      </label>
-      <label>Zoom
-        <input type="number" id="zoom" value="2" min="1" max="8" style="width:65px;">
-      </label>
-      <label>Offset Hex (0x...)
-        <input type="text" id="offsetHex" value="0x10000" style="width:110px;">
-      </label>
+      <label>Largeur (px) <input type="number" id="width" value="256" min="8" max="1024" step="8" style="width:90px;"></label>
+      <label>Zoom <input type="number" id="zoom" value="2" min="1" max="8" style="width:65px;"></label>
+      <label>Offset Hex <input type="text" id="offsetHex" value="0x10000" style="width:110px;"></label>
       <label>Palette
         <select id="palette">
           <option value="gray">Niveaux de gris</option>
@@ -88,17 +161,12 @@
       <button class="btn sec" id="prevBtn">◀ -16 Ko</button>
       <button class="btn sec" id="nextBtn">+16 Ko ▶</button>
     </div>
-    <div style="margin-bottom:10px;">
-      <input type="range" id="offsetSlider" min="0" max="2621440" step="256" value="65536" style="width:100%;">
-    </div>
+    <input type="range" id="offsetSlider" min="0" max="2621440" step="256" value="65536" style="width:100%; margin-bottom:10px;">
     <canvas id="canvas" width="512" height="512"></canvas>
   </div>
 
 <script>
-let overBuf = null;
-let dataBuf = null;
-let allStrings = [];
-
+// ==================== TABS ====================
 document.querySelectorAll('.tab').forEach(t => {
   t.onclick = () => {
     document.querySelectorAll('.tab, .panel').forEach(el => el.classList.remove('active'));
@@ -106,6 +174,224 @@ document.querySelectorAll('.tab').forEach(t => {
     document.getElementById(t.dataset.tab).classList.add('active');
   };
 });
+
+// ==================== INTERACTIVE TZ6 SIMULATOR ====================
+const THEMES = {
+  '2009':   { bg: '#1b2845', side: '#111a2e', bar: '#0c1322', sel: '#e69b00', selText: '#000', text: '#f0f4f8', muted: '#8fa3bf', accent: '#4da3ff', border: '#38517a' },
+  'modern': { bg: '#111113', side: '#09090b', bar: '#050506', sel: '#ffffff', selText: '#000', text: '#fafafa', muted: '#71717a', accent: '#ef4444', border: '#27272a' },
+  'neon':   { bg: '#080c14', side: '#04070d', bar: '#020408', sel: '#00f5d4', selText: '#000', text: '#e0fbfc', muted: '#5c7a99', accent: '#f72585', border: '#1b3a57' }
+};
+
+const MENUS = [
+  {
+    name: 'REC', icon: '📷',
+    items: [
+      { label: 'PICTURE SIZE', values: ['10M (4:3)', '9.5M (3:2)', '9M (16:9)', '5M'], idx: 0 },
+      { label: 'QUALITY', values: ['FINE', 'STANDARD', 'RAW+FINE *'], idx: 0 },
+      { label: 'SENSITIVITY (ISO)', values: ['AUTO', 'I.ISO', '80', '100', '200', '400', '800', '1600'], idx: 0 },
+      { label: 'WHITE BALANCE', values: ['AWB', 'DAYLIGHT', 'CLOUDY', 'SHADE', 'HALOGEN'], idx: 0 },
+      { label: 'AF MODE', values: ['FACE', '11-AREA', '1-AREA', 'SPOT'], idx: 2 },
+      { label: 'STABILIZER (OIS)', values: ['AUTO', 'MODE1', 'MODE2', 'OFF'], idx: 0 }
+    ]
+  },
+  {
+    name: 'SETUP', icon: '🔧',
+    items: [
+      { label: 'BATTERY AUTH', values: ['OFFICIAL ONLY', 'UNLOCKED (MOD)'], idx: 1 },
+      { label: 'VIDEO LIMIT', values: ['15 MIN', 'UNLIMITED (MOD)'], idx: 1 },
+      { label: 'LCD MODE', values: ['OFF', 'AUTO POWER', 'POWER LCD'], idx: 1 },
+      { label: 'GUIDE LINE', values: ['OFF', 'RULE OF 3RDS', 'CROSS'], idx: 1 },
+      { label: 'VERSION DISP.', values: ['Ver. 1.40-MOD'], idx: 0 }
+    ]
+  }
+];
+
+let state = {
+  screen: 'VIEWFINDER', // VIEWFINDER | MENU | QMENU
+  dispMode: 1, // 0=clean, 1=HUD, 2=HUD+Grid
+  tabIdx: 0,
+  itemIdx: 0,
+  qIdx: 0
+};
+
+function press(key) {
+  if (state.screen === 'VIEWFINDER') {
+    if (key === 'SET') state.screen = 'MENU';
+    else if (key === 'QMENU') state.screen = 'QMENU';
+    else if (key === 'DISP') state.dispMode = (state.dispMode + 1) % 3;
+  } else if (state.screen === 'MENU') {
+    const items = MENUS[state.tabIdx].items;
+    if (key === 'BACK') state.screen = 'VIEWFINDER';
+    else if (key === 'UP') state.itemIdx = (state.itemIdx - 1 + items.length) % items.length;
+    else if (key === 'DOWN') state.itemIdx = (state.itemIdx + 1) % items.length;
+    else if (key === 'LEFT') { state.tabIdx = (state.tabIdx - 1 + MENUS.length) % MENUS.length; state.itemIdx = 0; }
+    else if (key === 'RIGHT' || key === 'SET') {
+      const it = items[state.itemIdx];
+      it.idx = (it.idx + 1) % it.values.length;
+    }
+  } else if (state.screen === 'QMENU') {
+    if (key === 'BACK' || key === 'QMENU') state.screen = 'VIEWFINDER';
+    else if (key === 'LEFT') state.qIdx = (state.qIdx + 3) % 4;
+    else if (key === 'RIGHT') state.qIdx = (state.qIdx + 1) % 4;
+    else if (key === 'UP' || key === 'DOWN' || key === 'SET') {
+      const it = MENUS[0].items[state.qIdx];
+      it.idx = (it.idx + 1) % it.values.length;
+    }
+  }
+  drawLCD();
+}
+
+window.addEventListener('keydown', (e) => {
+  if (document.activeElement.tagName === 'INPUT') return;
+  const map = { ArrowUp:'UP', ArrowDown:'DOWN', ArrowLeft:'LEFT', ArrowRight:'RIGHT', Enter:'SET', Escape:'BACK', q:'QMENU', Q:'QMENU', d:'DISP', D:'DISP' };
+  if (map[e.key]) { e.preventDefault(); press(map[e.key]); }
+});
+
+['uiTheme','camMode','photoFmt'].forEach(id => document.getElementById(id).onchange = drawLCD);
+
+function drawLCD() {
+  const c = document.getElementById('lcdCanvas');
+  const ctx = c.getContext('2d');
+  const th = THEMES[document.getElementById('uiTheme').value];
+  const mode = document.getElementById('camMode').value;
+  const fmt = document.getElementById('photoFmt').value;
+
+  if (state.screen === 'VIEWFINDER' || state.screen === 'QMENU') {
+    // Simulated live sensor background
+    const grad = ctx.createLinearGradient(0, 0, 0, 240);
+    grad.addColorStop(0, '#1e3a5f');
+    grad.addColorStop(0.55, '#3b6978');
+    grad.addColorStop(0.56, '#204051');
+    grad.addColorStop(1, '#142028');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 320, 240);
+
+    // Subtle mountain silhouette
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.moveTo(0,150); ctx.lineTo(80,95); ctx.lineTo(155,140); ctx.lineTo(240,80); ctx.lineTo(320,145); ctx.lineTo(320,240); ctx.lineTo(0,240); ctx.fill();
+
+    // Grid overlay
+    if (state.dispMode === 2) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 1;
+      [106, 213].forEach(x => { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,240); ctx.stroke(); });
+      [80, 160].forEach(y => { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(320,y); ctx.stroke(); });
+    }
+
+    if (state.dispMode > 0) {
+      // Focus box
+      ctx.strokeStyle = th.sel;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(136, 98, 48, 44);
+
+      // Top bar
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(0, 0, 320, 26);
+      ctx.fillStyle = th.accent;
+      ctx.fillRect(6, 4, 26, 18);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText(mode, 12, 17);
+
+      ctx.fillStyle = th.text;
+      ctx.font = '11px monospace';
+      ctx.fillText(fmt, 40, 17);
+      ctx.fillText('ISO ' + MENUS[0].items[2].values[MENUS[0].items[2].idx], 115, 17);
+      ctx.fillText('10M', 195, 17);
+      ctx.fillText('999', 235, 17);
+
+      // Battery icon
+      ctx.strokeStyle = '#7ee787'; ctx.strokeRect(284, 7, 26, 12);
+      ctx.fillStyle = '#7ee787'; ctx.fillRect(286, 9, 20, 8); ctx.fillRect(310, 10, 3, 6);
+
+      // Bottom exposure bar
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(0, 214, 320, 26);
+      ctx.fillStyle = th.text;
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText('1/250', 14, 231);
+      ctx.fillText('F3.3', 75, 231);
+      ctx.fillStyle = th.sel;
+      ctx.fillText('±0.0 EV', 130, 231);
+      ctx.fillStyle = th.muted;
+      ctx.fillText('TZ6 v1.40-MOD', 216, 231);
+    }
+
+    // Q.MENU overlay
+    if (state.screen === 'QMENU') {
+      ctx.fillStyle = th.bar;
+      ctx.fillRect(10, 32, 300, 48);
+      ctx.strokeStyle = th.border; ctx.strokeRect(10, 32, 300, 48);
+      for (let i = 0; i < 4; i++) {
+        const it = MENUS[0].items[i];
+        const x = 16 + i * 73;
+        if (i === state.qIdx) {
+          ctx.fillStyle = th.sel; ctx.fillRect(x, 36, 68, 40);
+          ctx.fillStyle = th.selText;
+        } else {
+          ctx.fillStyle = th.text;
+        }
+        ctx.font = 'bold 9px monospace';
+        ctx.fillText(it.label.slice(0,9), x + 4, 50);
+        ctx.font = '10px monospace';
+        ctx.fillText(it.values[it.idx].slice(0,9), x + 4, 67);
+      }
+    }
+    return;
+  }
+
+  // MENU SCREEN
+  ctx.fillStyle = th.bg;
+  ctx.fillRect(0, 0, 320, 240);
+
+  // Left sidebar tabs
+  ctx.fillStyle = th.side;
+  ctx.fillRect(0, 0, 46, 240);
+  MENUS.forEach((m, idx) => {
+    const y = 28 + idx * 46;
+    if (idx === state.tabIdx) {
+      ctx.fillStyle = th.sel; ctx.fillRect(4, y, 38, 36);
+    }
+    ctx.font = '18px sans-serif';
+    ctx.fillText(m.icon, 13, y + 25);
+  });
+
+  // Top header
+  ctx.fillStyle = th.bar;
+  ctx.fillRect(46, 0, 274, 24);
+  ctx.fillStyle = th.text;
+  ctx.font = 'bold 12px monospace';
+  ctx.fillText(MENUS[state.tabIdx].name + ' MENU', 56, 16);
+
+  // Menu items
+  const items = MENUS[state.tabIdx].items;
+  items.forEach((it, idx) => {
+    const y = 32 + idx * 30;
+    const isSel = idx === state.itemIdx;
+    if (isSel) {
+      ctx.fillStyle = th.sel;
+      ctx.fillRect(52, y, 260, 24);
+    }
+    ctx.fillStyle = isSel ? th.selText : th.text;
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText(it.label, 60, y + 16);
+    ctx.fillStyle = isSel ? th.selText : th.accent;
+    ctx.textAlign = 'right';
+    ctx.fillText(it.values[it.idx], 304, y + 16);
+    ctx.textAlign = 'left';
+  });
+
+  // Footer
+  ctx.fillStyle = th.bar;
+  ctx.fillRect(46, 218, 274, 22);
+  ctx.fillStyle = th.muted;
+  ctx.font = '10px monospace';
+  ctx.fillText('▲▼ SELECT   ▶/SET CHANGE   ESC EXIT', 56, 232);
+}
+drawLCD();
+
+// ==================== STRINGS & GFX VIEWERS ====================
+let overBuf = null, dataBuf = null, allStrings = [];
 
 document.getElementById('fileOver').onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
@@ -142,9 +428,8 @@ function extractStrings() {
 function renderStrings() {
   const q = document.getElementById('searchStr').value.trim().toLowerCase();
   const filtered = q ? allStrings.filter(s => s.text.toLowerCase().includes(q) || s.off.toString(16).includes(q)) : allStrings;
-  document.getElementById('strCount').textContent = `${filtered.length} chaînes affichées (max 500 dans le tableau)`;
-  const tbody = document.getElementById('strBody');
-  tbody.innerHTML = filtered.slice(0, 500).map(s =>
+  document.getElementById('strCount').textContent = `${filtered.length} chaînes affichées (max 500)`;
+  document.getElementById('strBody').innerHTML = filtered.slice(0, 500).map(s =>
     `<tr><td class="mono">0x${s.off.toString(16).padStart(6,'0')}</td><td>${s.len}</td><td>${s.text.replace(/</g,'&lt;')}</td></tr>`
   ).join('');
 }
@@ -168,66 +453,30 @@ function renderGfx() {
   const w = parseInt(document.getElementById('width').value, 10) || 256;
   const zoom = parseInt(document.getElementById('zoom').value, 10) || 2;
   const pal = document.getElementById('palette').value;
-  let off = parseInt(document.getElementById('offsetHex').value, 16) || 0;
-  off = Math.max(0, Math.min(dataBuf.length - 1, off));
-  const h = 256;
-
-  const canvas = document.getElementById('canvas');
-  canvas.width = w * zoom;
-  canvas.height = h * zoom;
-  const ctx = canvas.getContext('2d');
-  const img = ctx.createImageData(canvas.width, canvas.height);
-  const maxVal = (1 << bpp) - 1;
-
+  let off = Math.max(0, Math.min(dataBuf.length - 1, parseInt(document.getElementById('offsetHex').value, 16) || 0));
+  const h = 256, canvas = document.getElementById('canvas');
+  canvas.width = w * zoom; canvas.height = h * zoom;
+  const ctx = canvas.getContext('2d'), img = ctx.createImageData(canvas.width, canvas.height), maxVal = (1 << bpp) - 1;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const pxIdx = y * w + x;
-      let val = 0;
-      if (bpp === 1) {
-        const bi = off + (pxIdx >> 3);
-        if (bi < dataBuf.length) val = (dataBuf[bi] >> (7 - (pxIdx & 7))) & 1;
-      } else if (bpp === 4) {
-        const bi = off + (pxIdx >> 1);
-        if (bi < dataBuf.length) val = (pxIdx & 1) ? (dataBuf[bi] & 0xF) : (dataBuf[bi] >> 4);
-      } else {
-        const bi = off + pxIdx;
-        if (bi < dataBuf.length) val = dataBuf[bi];
-      }
+      const pxIdx = y * w + x; let val = 0;
+      if (bpp === 1) { const bi = off + (pxIdx >> 3); if (bi < dataBuf.length) val = (dataBuf[bi] >> (7 - (pxIdx & 7))) & 1; }
+      else if (bpp === 4) { const bi = off + (pxIdx >> 1); if (bi < dataBuf.length) val = (pxIdx & 1) ? (dataBuf[bi] & 0xF) : (dataBuf[bi] >> 4); }
+      else { const bi = off + pxIdx; if (bi < dataBuf.length) val = dataBuf[bi]; }
       const [r, g, b] = colorFor(val, maxVal, pal);
-      for (let zy = 0; zy < zoom; zy++) {
-        for (let zx = 0; zx < zoom; zx++) {
-          const di = ((y * zoom + zy) * canvas.width + (x * zoom + zx)) * 4;
-          img.data[di] = r; img.data[di+1] = g; img.data[di+2] = b; img.data[di+3] = 255;
-        }
+      for (let zy = 0; zy < zoom; zy++) for (let zx = 0; zx < zoom; zx++) {
+        const di = ((y * zoom + zy) * canvas.width + (x * zoom + zx)) * 4;
+        img.data[di] = r; img.data[di+1] = g; img.data[di+2] = b; img.data[di+3] = 255;
       }
     }
   }
   ctx.putImageData(img, 0, 0);
 }
-
 ['bpp','width','zoom','palette'].forEach(id => document.getElementById(id).onchange = renderGfx);
-document.getElementById('offsetHex').onchange = () => {
-  const v = parseInt(document.getElementById('offsetHex').value, 16) || 0;
-  document.getElementById('offsetSlider').value = v;
-  renderGfx();
-};
-document.getElementById('offsetSlider').oninput = (e) => {
-  const v = parseInt(e.target.value, 10);
-  document.getElementById('offsetHex').value = '0x' + v.toString(16);
-  renderGfx();
-};
-document.getElementById('prevBtn').onclick = () => {
-  const v = Math.max(0, (parseInt(document.getElementById('offsetHex').value, 16) || 0) - 0x4000);
-  document.getElementById('offsetHex').value = '0x' + v.toString(16);
-  document.getElementById('offsetSlider').value = v;
-  renderGfx();
-};
-document.getElementById('nextBtn').onclick = () => {
-  const v = (parseInt(document.getElementById('offsetHex').value, 16) || 0) + 0x4000;
-  document.getElementById('offsetHex').value = '0x' + v.toString(16);
-  document.getElementById('offsetSlider').value = v;
-  renderGfx();
-};
+document.getElementById('offsetHex').onchange = () => { const v = parseInt(document.getElementById('offsetHex').value, 16) || 0; document.getElementById('offsetSlider').value = v; renderGfx(); };
+document.getElementById('offsetSlider').oninput = (e) => { const v = parseInt(e.target.value, 10); document.getElementById('offsetHex').value = '0x' + v.toString(16); renderGfx(); };
+document.getElementById('prevBtn').onclick = () => { const v = Math.max(0, (parseInt(document.getElementById('offsetHex').value, 16) || 0) - 0x4000); document.getElementById('offsetHex').value = '0x' + v.toString(16); document.getElementById('offsetSlider').value = v; renderGfx(); };
+document.getElementById('nextBtn').onclick = () => { const v = (parseInt(document.getElementById('offsetHex').value, 16) || 0) + 0x4000; document.getElementById('offsetHex').value = '0x' + v.toString(16); document.getElementById('offsetSlider').value = v; renderGfx(); };
 </script>
 </body>
 </html>
