@@ -1,98 +1,81 @@
-# Panasonic Lumix DMC-TZ6 / DMC-ZS1 Firmware Research & Reverse Engineering Tool
+# Panasonic Lumix DMC-TZ6 / DMC-ZS1 — Full Firmware Reverse Engineering, Decompilation & Modding Toolkit
 
-Open-source research notes, specification, and reverse engineering tools for the Panasonic Lumix DMC-TZ6 (ZS1) camera firmware container.
+Complete reverse engineering, decryption, re-signing, and full **Ghidra MN103S C decompilation (6,721 functions / ~298k lines of C)** for the **Panasonic Lumix DMC-TZ6 / DMC-ZS1** (Venus Engine IV, Panasonic MN103S / AM33, µITRON RTOS).
 
-## Overview
+## Highlights
 
-Panasonic digital cameras from this generation (Venus Engine IV, MN103S / AM33 architecture) distribute firmware updates inside container binaries (`.bin` extracted from self-extracting `.exe` packages).
-
-This repository documents:
-- The firmware header layout and partition tables.
-- The stream cipher algorithm (UPD Mode 2) used to decrypt and encrypt firmware images.
-- A cross-platform CLI tool (`tz6_fw_tool.mjs`) to inspect, unpack, decrypt, encrypt, and wrap partitions into standard ELF format for static analysis (Ghidra, IDA Pro).
+- **UPD Mode 2 Encryption Broken & Verified Bit-for-Bit**:
+  - Stream cipher reversed: **MT19937** (Mersenne Twister) with plaintext bit-parity index skip.
+  - Integrity hash verified: `MD5(Plaintext[0x200..EOF])` stored at `0x040..0x04F`.
+  - Roundtrip verified: `encrypt(decrypt(TZ6__130.bin))` produces the exact same SHA-256 hash bit-for-bit.
+- **Full C Decompilation Included** (`decompiled/tz6_program_all.c`):
+  - `01_program.bin` mapped at its exact SDRAM execution base **`0x77900000`** (`mn10300:LE:32:default`).
+  - **6,721 / 6,722 functions** decompiled cleanly (**99.96% clean**, ~297,900 lines of C) + searchable function index (`decompiled/functions_index.txt`).
+- **All 10 Partitions Extracted** (`decrypted_partitions/`):
+  - Bootloader, main program, 4 EEPROM partitions, history log, and OSD/UI text & font partitions.
+- **Modding-Ready Findings**:
+  - **~510 KB free code cave** (`0x4007A6..0x47FFFF`) at the end of `01_program.bin` and **no internal tail checksums**.
+  - **Hidden factory/service entry points** located (`A:\TZ6.upd`, `A:\TZ6e.upd`, `\TZ6.AHX`, `A:\FIRMWARE.BIN`, `A:\ROMDATA.BIN`, `A:\SETUP.ADJ`).
+  - **23,377 UTF-16LE UI strings** in `08_osdover.bin` (including `"THIS BATTERY CANNOT BE USED"` at `0x0B6518`, `MANUAL EXPOSURE`, `ISO LIMIT SET`).
+  - `.RW2` / `.RAW` file-extension tables and 4 embedded JPEGs located in `01_program.bin`.
 
 ---
 
-## File Format Specification
+## Repository Structure
 
-### 1. Outer Header (`0x000` - `0x1FF`)
+| Path | Description |
+| :--- | :--- |
+| `tz6_fw_tool.mjs` | Node.js CLI to `info`, `decrypt`, `encrypt` (`--bump-version` + MD5), `unpack`, and `wrap-elf` |
+| `tz6_mt19937_state.json` | 624-word MT19937 initial state for UPD Mode 2 keystream generation |
+| `decompiled/tz6_program_all.c` | Full Ghidra C decompilation of `01_program.bin` (6,721 functions @ `0x77900000`) |
+| `decompiled/functions_index.txt` | Address, size, and name index of all discovered functions |
+| `decrypted_partitions/` | All 10 extracted partitions from v1.30 + `partitions.json` |
+| `TZ6__120.bin` / `TZ6__120_DECRYPTED.bin` | Official & decrypted v1.20 firmware images |
+| `TZ6__130.bin` / `TZ6__130_DECRYPTED.bin` | Official & decrypted v1.30 firmware images |
+| `TZ6_MODDING_BLUEPRINT.md` | Master memory map, v1.20→v1.30 diff, XREFs, and modding targets |
+| `TZ6_FIRMWARE_STRUCTURE.md` | Container header, partition table, and UPD Mode 2 cipher specification |
+| `HANDOFF.md` | Quick-start guide to resume reverse engineering / modding on any PC |
+| `ghidra_scripts/` | Java scripts (`ExportAllC.java`, `DecompileTargets.java`, `DumpMn103.java`) for Ghidra 12.x |
 
-| Offset Range | Size | Field Description |
-| :--- | :--- | :--- |
-| `0x000 - 0x00B` | 12 B | Magic string / Model ID (e.g., `TZ6__130\0\0\0\0`) |
-| `0x00C - 0x00D` | 2 B | Minor version (e.g., `0x001E` = 30) |
-| `0x00E - 0x00F` | 2 B | Major version (e.g., `0x0001` = 1) |
-| `0x010 - 0x011` | 2 B | Encryption mode (`0x0002` = Mode 2 stream cipher) |
-| `0x012 - 0x03F` | 46 B | Padding / reserved flags |
-| `0x040 - 0x04F` | 16 B | Verification MD5 checksum of the payload plaintext (`0x200` to EOF) |
-| `0x050 - 0x1FF` | 432 B | Padding |
+---
 
-### 2. Encryption Mechanism (UPD Mode 2)
+## UPD Mode 2 Cipher Specification
 
-The payload (`0x200` to EOF) is obfuscated using an MT19937 (Mersenne Twister 32-bit) keystream with a variable skip counter based on plaintext bit parity:
-
-For each 32-bit word:
-1. Keystream word $K_i = \text{temper}(S_{\text{index}})$.
-2. Ciphertext word $C_i = P_i \oplus K_i$.
-3. Advance generator index:
+For each 32-bit word of the payload (`0x200` to EOF):
+1. Keystream word: $K_i = \text{temper}(S_{\text{index}})$
+2. Ciphertext word: $C_i = P_i \oplus K_i$
+3. Index advance (depends on plaintext bit parity):
    $$\text{index} \leftarrow \text{index} + 1 + (\text{popcount}_{32}(P_i) \bmod 2)$$
 
-Because the state step depends on the bit parity of the plaintext word $P_i$, decryption and encryption invert symmetrically. The generator state array is stored in `tz6_mt19937_state.json`.
-
-### 3. Payload Partitions
-
-Starting at offset `0x200` (within decrypted space):
-- `0x000200 - 0x0005FF`: Internal partition table (10 partition descriptors).
-- `0x000600 - 0x0045FF`: Bootloader (`boot`, 16 KB -> Flash `0x00000000`).
-- `0x004600 - 0x004845FF`: Main application (`program`, ~4.5 MB -> Flash `0x00010000`).
-- EEPROM calibration and settings partitions (`eep_ow_a`, `eep_ow_b`, `eep_adj`, `eep_fix`).
-- System history log (`history`).
-- OSD graphics and font overlays (`osdover`, `osddata`).
+The outer header (`0x000..0x1FF`) stores the model ID (`TZ6__130`), version, mode (`0x0002`), and `MD5(Plaintext[0x200..EOF])` at `0x040..0x04F`.
 
 ---
 
-## Tool Usage (`tz6_fw_tool.mjs`)
+## CLI Tool Usage (`tz6_fw_tool.mjs`)
 
-Requirements: [Node.js](https://nodejs.org/) v18 or later.
+Requires [Node.js](https://nodejs.org/) v18+.
 
-### Inspect Firmware Metadata
 ```bash
+# Inspect firmware metadata & verify MD5
 node tz6_fw_tool.mjs info TZ6__130.bin
-```
 
-### Decrypt Firmware Container
-```bash
-node tz6_fw_tool.mjs decrypt TZ6__130.bin TZ6__130_decrypted.bin
-```
+# Decrypt firmware container
+node tz6_fw_tool.mjs decrypt TZ6__130.bin TZ6__130_DECRYPTED.bin
 
-### Unpack Partitions
-Extracts all 10 internal partitions into a target folder:
-```bash
-node tz6_fw_tool.mjs unpack TZ6__130.bin ./partitions
-```
+# Unpack all 10 partitions
+node tz6_fw_tool.mjs unpack TZ6__130.bin ./decrypted_partitions
 
-### Wrap Binary into ELF for Ghidra
-Wraps raw Panasonic AM33 / MN103S program code into an ELF32 file mapped at base address `0x74800000` (or target Flash base):
-```bash
-node tz6_fw_tool.mjs wrap-elf ./partitions/01_program.bin ./program.elf 0x74800000
-```
+# Wrap 01_program.bin into an ELF32 for Ghidra at exact SDRAM base 0x77900000
+node tz6_fw_tool.mjs wrap-elf decrypted_partitions/01_program.bin tz6_program.elf 0x77900000
 
-### Encrypt & Sign Custom Firmware
-Encrypts modified plaintext and updates the header MD5 hash:
-```bash
-node tz6_fw_tool.mjs encrypt modified_decrypted.bin custom_TZ6__140.bin --bump-version
+# Re-encrypt & re-sign a modified firmware (auto-recalculates MD5 and bumps version to v1.40)
+node tz6_fw_tool.mjs encrypt modified_decrypted.bin TZ6__140.bin --bump-version
 ```
 
 ---
 
-## Ghidra Setup
+## Ghidra Setup (Optional)
 
-1. Install Ghidra 11.x or 12.x.
-2. Install the `GhidraMn10300` processor module (Architecture: `Panasonic MN103S / AM33`, 32-bit Little Endian).
-3. Import the ELF generated by `wrap-elf` to load memory maps, vectors, and symbol tables.
-
----
-
-## License
-
-This repository contains clean-room reverse engineering specifications and open-source tooling. It does not distribute copyrighted binary blobs or proprietary firmware images (or maybe all files are available in the repo hehehehe).
+You can already browse the full C code in `decompiled/tz6_program_all.c` without installing Ghidra. To open it interactively:
+1. Install **Ghidra 12.x** and the **GhidraMn10300** processor module (`mn10300:LE:32:default`).
+2. Generate `tz6_program.elf` at base `0x77900000` using `wrap-elf` above and import it into Ghidra.
