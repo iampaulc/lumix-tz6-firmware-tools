@@ -1,0 +1,21 @@
+# Firmware binaries and executables
+*.bin
+*.exe
+*.zip
+
+# Ghidra project directories
+*.gpr
+*.rep/
+ghidra_work/
+
+# Extraction outputs
+decrypted_partitions/
+extracted_segments/
+
+# Evidence dumps
+tz6_rea_evidence.json
+
+# Node & system files
+node_modules/
+.DS_Store
+Thumbs.db
