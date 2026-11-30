@@ -25,7 +25,8 @@ Complete reverse engineering, decryption, re-signing, and full **Ghidra MN103S C
 
 | Path | Description |
 | :--- | :--- |
-| `tz6_fw_tool.mjs` | Node.js CLI to `info`, `decrypt`, `encrypt` (`--bump-version` + MD5), `unpack`, and `wrap-elf` |
+| `lumix_fw_tool.mjs` | **Universal** zero-dependency Node.js CLI for Panasonic Lumix UPD Mode 2 firmwares (verified on **DMC-TZ6** & **DMC-FZ45/FZ40**): `info`, `decrypt`, `encrypt` (`--version` + MD5), `unpack`, `repack`, `wrap-elf auto`, `scan` |
+| `tz6_fw_tool.mjs` | Legacy TZ6-specific CLI (kept for backwards compatibility) |
 | `tz6_mt19937_state.json` | 624-word MT19937 initial state for UPD Mode 2 keystream generation |
 | `decompiled/tz6_program_all.c` | Full Ghidra C decompilation of `01_program.bin` (6,721 functions @ `0x77900000`) |
 | `decompiled/functions_index.txt` | Address, size, and name index of all discovered functions |
@@ -51,25 +52,31 @@ The outer header (`0x000..0x1FF`) stores the model ID (`TZ6__130`), version, mod
 
 ---
 
-## CLI Tool Usage (`tz6_fw_tool.mjs`)
+## CLI Tool Usage (`lumix_fw_tool.mjs` — Universal UPD Mode 2 Toolkit)
 
-Requires [Node.js](https://nodejs.org/) v18+.
+Requires [Node.js](https://nodejs.org/) v18+ (zero external dependencies, no external state JSON required — derives the MT19937 state directly from the Panasonic UPD Mode 2 16-byte master key, with optional `--key <32-hex>` override).
 
 ```bash
 # Inspect firmware metadata & verify MD5
-node tz6_fw_tool.mjs info TZ6__130.bin
+node lumix_fw_tool.mjs info TZ6__130.bin
 
 # Decrypt firmware container
-node tz6_fw_tool.mjs decrypt TZ6__130.bin TZ6__130_DECRYPTED.bin
+node lumix_fw_tool.mjs decrypt TZ6__130.bin TZ6__130_DECRYPTED.bin
+
+# Quick X-ray scan (auto-detects SDRAM VMA, code cave, service files, RAW/AVCHD, OSD battery lockout)
+node lumix_fw_tool.mjs scan TZ6__130_DECRYPTED.bin
 
 # Unpack all 10 partitions
-node tz6_fw_tool.mjs unpack TZ6__130.bin ./decrypted_partitions
+node lumix_fw_tool.mjs unpack TZ6__130_DECRYPTED.bin ./decrypted_partitions
 
-# Wrap 01_program.bin into an ELF32 for Ghidra at exact SDRAM base 0x77900000
-node tz6_fw_tool.mjs wrap-elf decrypted_partitions/01_program.bin tz6_program.elf 0x77900000
+# Repack modified partitions back into a decrypted image
+node lumix_fw_tool.mjs repack TZ6__130_DECRYPTED.bin ./decrypted_partitions TZ6__MOD_DEC.bin
 
-# Re-encrypt & re-sign a modified firmware (auto-recalculates MD5 and bumps version to v1.40)
-node tz6_fw_tool.mjs encrypt modified_decrypted.bin TZ6__140.bin --bump-version
+# Wrap 01_program.bin into an ELF32 for Ghidra (auto-detects exact SDRAM base 0x77900000)
+node lumix_fw_tool.mjs wrap-elf decrypted_partitions/01_program.bin tz6_program.elf auto
+
+# Re-encrypt & re-sign a modified firmware (auto-recalculates MD5 and updates BCD version to v1.40)
+node lumix_fw_tool.mjs encrypt TZ6__MOD_DEC.bin TZ6__140.bin --version 1.40
 ```
 
 ---
